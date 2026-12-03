@@ -1,0 +1,89 @@
+name: APK derle ve yayınla
+
+# Koda yapılan her gönderimde (push) APK'yı GitHub derler, kendi imza anahtarınla imzalar ve
+# Releases'a "dedplay.apk" olarak koyar. TV'deki uygulama güncellemeyi oradan alır.
+# Anahtar ve şifreler depoya girmez: Settings -> Secrets and variables -> Actions altında durur.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'gradle/**'
+      - '.github/workflows/apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: İmza anahtarı
+        env:
+          KS_B64: ${{ secrets.DEDPLAY_KEYSTORE_BASE64 }}
+          STORE_PW: ${{ secrets.DEDPLAY_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.DEDPLAY_KEY_ALIAS }}
+          KEY_PW: ${{ secrets.DEDPLAY_KEY_PASSWORD }}
+        run: |
+          # Kendi anahtarı olmadan derlenen APK, TV'deki uygulamanın üzerine kurulamaz: hiç yayınlama
+          if [ -z "$KS_B64" ] || [ -z "$STORE_PW" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PW" ]; then
+            echo "::error::İmza secret'ları eksik (DEDPLAY_KEYSTORE_BASE64, DEDPLAY_STORE_PASSWORD, DEDPLAY_KEY_ALIAS, DEDPLAY_KEY_PASSWORD)"
+            exit 1
+          fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          mkdir -p ~/.gradle
+          {
+            echo "DEDPLAY_STORE_FILE=$RUNNER_TEMP/release.keystore"
+            echo "DEDPLAY_STORE_PASSWORD=$STORE_PW"
+            echo "DEDPLAY_KEY_ALIAS=$KEY_ALIAS"
+            echo "DEDPLAY_KEY_PASSWORD=$KEY_PW"
+          } >> ~/.gradle/gradle.properties
+
+      - name: Derle
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Sürüm
+        id: v
+        run: |
+          VER=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          cp "$APK" dedplay.apk
+          cp "$APK" "dedplay-$VER.apk"
+          # Gerçekten kendi anahtarıyla mı imzalandı (debug değil)
+          SIGNER="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
+          "$SIGNER" verify --print-certs dedplay.apk | grep -i "certificate DN" || true
+          if "$SIGNER" verify --print-certs dedplay.apk | grep -qi "CN=Android Debug"; then
+            echo "::error::APK debug anahtarıyla imzalanmış, yayınlanmadı"; exit 1
+          fi
+
+      - name: Releases'a koy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${{ steps.v.outputs.ver }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "$TAG zaten var: APK güncelleniyor"
+            gh release upload "$TAG" dedplay.apk "dedplay-${{ steps.v.outputs.ver }}.apk" --clobber
+          else
+            gh release create "$TAG" dedplay.apk "dedplay-${{ steps.v.outputs.ver }}.apk" \
+              --title "dedplay ${{ steps.v.outputs.ver }}" \
+              --notes "TV'de: Ayarlar -> Güncellemeleri denetle. İlk kurulum için dedplay.apk'yı indirin." --latest
+          fi

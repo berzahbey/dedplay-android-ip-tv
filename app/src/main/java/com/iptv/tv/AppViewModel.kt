@@ -30,6 +30,9 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
+import androidx.media3.exoplayer.source.LoadEventInfo
+import androidx.media3.exoplayer.source.MediaLoadData
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.datasource.HttpDataSource
 import android.content.res.Configuration
@@ -194,6 +197,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val swVideoUrls = HashSet<String>()
     /** Ana oynaticinin kodek secicisi okur (oynatma is parcaciginda) */
     @Volatile private var preferSwVideo = false
+    /** Acik goruntu cozucusu yazilim mi (c2.android / OMX.google / ffmpeg): CPU 1080p'ye yetismeyebilir */
+    @Volatile private var videoDecoderSw = false
+    private val LOG = "dedplay"
+    private var videoDecoderName = ""
     private var decoderRetries = 0
     private var gotFrame = false
     private var strictJob: Job? = null
@@ -264,6 +271,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         Recorder.ensureService(app)
         setupMediaSession()
         applyLanguagePrefs()
+        // Tani kaydi: adb logcat -s dedplay
+        player.addAnalyticsListener(object : AnalyticsListener {
+            override fun onVideoDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String,
+                                                   initializedTimestampMs: Long, initializationDurationMs: Long) {
+                videoDecoderName = decoderName
+                videoDecoderSw = isSoftwareDecoder(decoderName)
+                android.util.Log.i(LOG, "goruntu cozucu: $decoderName" + if (videoDecoderSw) " (YAZILIM)" else " (donanim)")
+                updateMediaInfo()
+            }
+            override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
+                android.util.Log.w(LOG, "dusen kare: $droppedFrames / ${elapsedMs} ms ($videoDecoderName)")
+            }
+            override fun onLoadCompleted(eventTime: AnalyticsListener.EventTime, loadEventInfo: LoadEventInfo, mediaLoadData: MediaLoadData) {
+                if (mediaLoadData.dataType != C.DATA_TYPE_MEDIA) return
+                val kb = loadEventInfo.bytesLoaded / 1024
+                val ms = loadEventInfo.loadDurationMs
+                val mbps = if (ms > 0) loadEventInfo.bytesLoaded * 8.0 / ms / 1000.0 else 0.0
+                android.util.Log.i(LOG, "parca: ${kb} KB, ${ms} ms (" + String.format(java.util.Locale.US, "%.1f", mbps) + " Mbps), tampon ${player.totalBufferedDuration / 1000} sn")
+            }
+            override fun onPlaybackStateChanged(eventTime: AnalyticsListener.EventTime, state: Int) {
+                if (state == Player.STATE_BUFFERING) android.util.Log.w(LOG, "DONDU (tampon bos), tampon ${player.totalBufferedDuration} ms, cozucu $videoDecoderName")
+                else if (state == Player.STATE_READY) android.util.Log.i(LOG, "oynuyor, tampon ${player.totalBufferedDuration / 1000} sn")
+            }
+        })
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 // Ilk hatadan sonraki yeniden denemede de yukleniyor simgesi gorunsun
@@ -697,6 +728,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         slowRetry = false
         playerMessage = null
         lastFrames = -1
+        // ExoPlayer acik cozucuyu kanal degisince yeniden kullaniyor: bir kanal yuzunden yazilim cozucusune
+        // gecildiyse sonraki butun kanallar da yazilimda (CPU) kaliyordu -> 1080p'de 2 sn oynat / dur.
+        // Bu kanal yazilim istemiyorsa cozucuyu kapat; donanim cozucusu yeniden acilsin.
+        if (!preferSwVideo && videoDecoderSw) {
+            android.util.Log.i(LOG, "yazilim cozucusu kapatiliyor, donanima donuluyor")
+            player.stop()
+            videoDecoderSw = false
+        }
         failCount = 0
         decoderBlocked = false
         liveInBackground = false
@@ -972,7 +1011,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 h >= 700 -> parts.add("HD 720p")
                 h > 0 -> parts.add("SD ${h}p")
             }
-            codecName(v.sampleMimeType)?.let { parts.add(it) }
+            codecName(v.sampleMimeType)?.let { parts.add(it + if (videoDecoderSw) " (yazılım çözücü)" else "") }
             if (v.frameRate > 0f) parts.add("${Math.round(v.frameRate)} fps")
         }
         if (a != null) {
@@ -983,6 +1022,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             parts.add((codecName(a.sampleMimeType) ?: "Ses") + ch)
         }
         mediaInfo = parts.joinToString(" · ")
+    }
+
+    private fun isSoftwareDecoder(name: String): Boolean {
+        val n = name.lowercase()
+        return n.startsWith("c2.android.") || n.startsWith("omx.google.") || n.contains("ffmpeg") || n.contains("libgav1")
     }
 
     private fun codecName(mime: String?): String? = when (mime) {
