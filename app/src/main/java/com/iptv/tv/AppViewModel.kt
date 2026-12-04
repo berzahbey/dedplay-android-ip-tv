@@ -208,6 +208,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var slowRetry = false
     private var autoAudioUrl = ""
     private var freshStart = false
+    /** Uygulamanin arka plana gectigi an (TV kapatildi / ana ekrana donuldu) */
+    private var backgroundAt = 0L
     private val epgFetchedAt = HashMap<String, Long>()
     /** Saglayicidan gelen ham yayin akisi; epg bunun saat duzeltmesi uygulanmis halidir. */
     private var epgRaw: Map<String, List<EpgEntry>> = emptyMap()
@@ -1130,6 +1132,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Ana ekrana gecince: canli yayin baglantisini tamamen kapat (asili kalmasin). */
     fun onBackground() {
         appVisible = false
+        backgroundAt = android.os.SystemClock.elapsedRealtime()
         watchJob?.cancel()
         player.playWhenReady = false
         if (screen == Screen.LIVE || liveInBackground) player.stop()
@@ -1139,6 +1142,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun onForeground() {
         appVisible = true
         Recorder.ensureService(getApplication())
+        // TV kapatilip acilinca uygulama yeniden baslamiyor, arka plandan geri geliyor: "Acilista favorilerdeki
+        // ilk kanal" ayarliysa ve 3 dakikadan uzun ayri kalindiysa bunu da acilis say (kisa gecislerde kanal kalir).
+        val away = if (backgroundAt > 0L) android.os.SystemClock.elapsedRealtime() - backgroundAt else 0L
+        backgroundAt = 0L
+        if (screen == Screen.LIVE && startMode == 0 && away >= 3 * 60_000L &&
+            itemsIn("live", FAV_GROUP).isNotEmpty()) {
+            freshStart = true
+            currentChannel = null
+            val before = playingUrl
+            ensureLive()
+            // Ilk favori zaten son izlenen kanalsa ensureLive yeniden baslatmaz: baglanti kapali, yeniden ac
+            if (playingUrl == before && playingUrl.isNotEmpty()) reloadCurrent()
+            return
+        }
         when (screen) {
             Screen.LIVE -> if (playingUrl.isNotEmpty()) reloadCurrent()
             Screen.PLAYER -> player.playWhenReady = true
