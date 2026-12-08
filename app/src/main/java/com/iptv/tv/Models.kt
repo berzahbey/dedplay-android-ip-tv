@@ -79,6 +79,9 @@ val REFRESH_MS = listOf(0L, DAY_MS, 3 * DAY_MS, 7 * DAY_MS, -1L)
 val RESIZE_LABELS = listOf("Sığdır", "Doldur (kırp)", "Uzat", "Yakınlaştır (siyah bantları kaldır)")
 val BUFFER_LABELS = listOf("Düşük (hızlı açılış)", "Normal", "Yüksek (az takılma)")
 val START_LABELS = listOf("Favorilerdeki ilk kanal", "Son izlenen kanal")
+/** Bolum gorunumu (Ayarlar): 0 = izgara, 1 = liste. Her bolum (live / movie / series) ayri. */
+fun viewLabel(kind: String, mode: Int): String =
+    if (mode == 1) "Liste" else if (kind == "live") "Logolu ızgara" else "Afişli ızgara"
 val BACK_LABELS = listOf("İki kez Geri ile çık", "Çıkmaz (sadece Home)")
 val SLEEP_OPTIONS = listOf(0, 30, 60, 90, 120)
 

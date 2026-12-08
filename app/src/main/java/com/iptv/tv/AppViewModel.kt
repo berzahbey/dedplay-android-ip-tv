@@ -114,6 +114,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var startMode by mutableIntStateOf(store.startMode)
     var backExit by mutableIntStateOf(store.backExit)
+    /** Bolum gorunumleri (live / movie / series): 0 = izgara, 1 = liste */
+    var viewModes by mutableStateOf(loadViewModes())
+        private set
+    private fun loadViewModes() = listOf("live", "movie", "series").associateWith { store.viewMode(it).coerceIn(0, 1) }
+    fun viewMode(kind: String): Int = viewModes[kind] ?: 1
+    fun isGrid(kind: String): Boolean = viewMode(kind) == 0
     var refreshMode by mutableIntStateOf(store.refreshMode.coerceIn(0, REFRESH_LABELS.size - 1))
     /** Gizlenen tek tek kanallar: "kaynakId|kanalId" */
     var hiddenCh by mutableStateOf(store.loadSet("hiddenCh"))
@@ -1875,6 +1881,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return visCache.getOrPut(group) { base.filter { "$p${it.id}" !in hc && "$p${it.id}" !in dc } }
     }
 
+    fun cycleView(kind: String) {
+        val v = (viewMode(kind) + 1) % 2
+        store.setViewMode(kind, v)
+        viewModes = viewModes + (kind to v)
+        val name = when (kind) { "movie" -> "Film"; "series" -> "Dizi"; else -> "Canlı TV" }
+        toast("$name görünümü: ${viewLabel(kind, v)}")
+    }
+
     fun cycleStartMode() {
         startMode = (startMode + 1) % START_LABELS.size
         store.startMode = startMode
@@ -1964,6 +1978,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         bufferMode = store.bufferMode
         startMode = store.startMode
         backExit = store.backExit
+        viewModes = loadViewModes()
         refreshMode = store.refreshMode.coerceIn(0, REFRESH_LABELS.size - 1)
         com.iptv.tv.ui.ThemeState.index = store.theme.coerceIn(0, com.iptv.tv.ui.THEMES.size - 1)
         multiLayout = store.loadMultiLayout()

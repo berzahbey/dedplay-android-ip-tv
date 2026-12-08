@@ -28,12 +28,13 @@ import com.iptv.tv.BUFFER_LABELS
 import com.iptv.tv.RESIZE_LABELS
 import com.iptv.tv.START_LABELS
 import com.iptv.tv.BACK_LABELS
+import com.iptv.tv.viewLabel
 import com.iptv.tv.REFRESH_LABELS
 import com.iptv.tv.Screen
 
 @Composable
 fun SettingsScreen(vm: AppViewModel) {
-    var sel by remember { mutableIntStateOf(0) }
+    var sel by remember { mutableIntStateOf(1) } // 0: ilk bolum basligi
     var confirm by remember { mutableIntStateOf(-1) }
     val fr = remember { FocusRequester() }
     RegisterKeyFocus(fr)
@@ -81,56 +82,91 @@ fun SettingsScreen(vm: AppViewModel) {
         ) { if (vm.updateInfo != null) vm.startUpdate() else vm.checkUpdate(manual = true) }
     val updateTop = vm.updateInfo != null
 
-    val items: List<OptionItem> = (if (updateTop) listOf(updateRow) else emptyList()) + listOf(
-        OptionItem(ListRow("Kaynak ekle (M3U / Xtream)")) { vm.editSourceId = null; vm.openScreen(Screen.ADD_SOURCE) },
-        OptionItem(ListRow("Aktif kaynağı düzenle", sub = "sunucu / kullanıcı adı / şifre")) {
-            if (src == null) vm.toast("Kaynak yok") else { vm.editSourceId = src.id; vm.openScreen(Screen.ADD_SOURCE) }
-        },
-        OptionItem(ListRow("Aktif kaynak (seçmek için OK)", sub = src?.name ?: "-")) {
-            if (vm.sources.size < 2) vm.toast("Başka kaynak yok")
-            else {
-                srcSel = vm.sources.indexOfFirst { it.id == src?.id }.coerceAtLeast(0)
-                srcPicker = true
+    // Ayarlar bolumlere ayrilir: her bolum bir baslik satiri + ayarlari
+    fun section(title: String, vararg list: OptionItem) = listOf(OptionItem(ListRow(title, header = true)) {}) + list
+    fun section(title: String, list: List<OptionItem>) = section(title, *list.toTypedArray())
+
+    val items: List<OptionItem> =
+        (if (updateTop) section("Güncelleme", updateRow) else emptyList()) +
+        section("Kaynak ve liste",
+            OptionItem(ListRow("Kaynak ekle (M3U / Xtream)")) { vm.editSourceId = null; vm.openScreen(Screen.ADD_SOURCE) },
+            OptionItem(ListRow("Aktif kaynak (seçmek için OK)", sub = src?.name ?: "-")) {
+                if (vm.sources.size < 2) vm.toast("Başka kaynak yok")
+                else {
+                    srcSel = vm.sources.indexOfFirst { it.id == src?.id }.coerceAtLeast(0)
+                    srcPicker = true
+                }
+            },
+            OptionItem(ListRow("Aktif kaynağı düzenle", sub = "sunucu / kullanıcı adı / şifre")) {
+                if (src == null) vm.toast("Kaynak yok") else { vm.editSourceId = src.id; vm.openScreen(Screen.ADD_SOURCE) }
+            },
+            OptionItem(ListRow("Hesap bilgisi (yenilemek için OK)", sub = vm.accountLabel())) { vm.loadAccount() },
+            OptionItem(ListRow("Listeyi şimdi yenile", sub = if (vm.loading) "yükleniyor…" else "son güncelleme: ${vm.libraryAgeLabel()}")) {
+                vm.refresh(); vm.toast("Liste yenileniyor…")
+            },
+            OptionItem(ListRow("Otomatik liste yenileme", sub = REFRESH_LABELS[vm.refreshMode])) { vm.cycleRefreshMode() },
+            OptionItem(ListRow("Yayın formatı (Xtream)", sub = vm.streamExt)) { vm.toggleExt() },
+            OptionItem(ListRow("Aktif kaynağı sil", sub = if (confirm == 14) "Onay için tekrar OK" else (src?.name ?: "-") + " · başka liste: Aktif kaynak > uzun bas")) {
+                confirmed(14, "Silmek için tekrar OK'a basın") { vm.deleteActive() }
             }
-        },
-        OptionItem(ListRow("Hesap bilgisi (yenilemek için OK)", sub = vm.accountLabel())) { vm.loadAccount() },
-        OptionItem(ListRow("Listeyi şimdi yenile", sub = if (vm.loading) "yükleniyor…" else "son güncelleme: ${vm.libraryAgeLabel()}")) {
-            vm.refresh(); vm.toast("Liste yenileniyor…")
-        },
-        OptionItem(ListRow("Otomatik liste yenileme", sub = REFRESH_LABELS[vm.refreshMode])) { vm.cycleRefreshMode() },
-    ) + scanItems + listOf(
-        OptionItem(ListRow("Yayın formatı (Xtream)", sub = vm.streamExt)) { vm.toggleExt() },
-        OptionItem(ListRow("Görüntü oranı", sub = RESIZE_LABELS[vm.resizeMode])) { vm.cycleResize() },
-        OptionItem(ListRow("Tema rengi", sub = ThemeState.current.name)) { vm.cycleTheme() },
-        OptionItem(ListRow("Tampon (arabellek)", sub = BUFFER_LABELS[vm.bufferMode])) { vm.cycleBuffer() },
-        OptionItem(ListRow("Açılışta", sub = START_LABELS[vm.startMode])) { vm.cycleStartMode() },
-        OptionItem(ListRow("Geri tuşu", sub = BACK_LABELS[vm.backExit])) { vm.cycleBackExit() },
-        OptionItem(ListRow("Uyku zamanlayıcı", sub = vm.sleepLabel())) { vm.cycleSleep() },
-        OptionItem(ListRow("Kayıt yeri", sub = vm.recStorageLabel())) { vm.cycleRecStorage() },
-        OptionItem(ListRow("Kayıtlar")) { vm.openScreen(Screen.RECORDINGS) },
-        OptionItem(ListRow("Canlı TV gruplarını yönet")) { vm.manageKind = "live"; vm.openScreen(Screen.MANAGE_GROUPS) },
-        OptionItem(ListRow("Film gruplarını yönet")) { vm.manageKind = "movie"; vm.openScreen(Screen.MANAGE_GROUPS) },
-        OptionItem(ListRow("Dizi gruplarını yönet")) { vm.manageKind = "series"; vm.openScreen(Screen.MANAGE_GROUPS) },
-        OptionItem(ListRow("Gizli kanalları geri aç", sub = if (confirm == 15) "Onay için tekrar OK" else "${vm.hiddenChannelCount()} kanal gizli")) {
-            if (vm.hiddenChannelCount() == 0) vm.toast("Gizli kanal yok")
-            else confirmed(15, "Hepsini geri açmak için tekrar OK'a basın") { vm.clearHiddenChannels(); vm.toast("Gizli kanallar geri açıldı") }
-        },
-        OptionItem(ListRow("Yedek oluştur (Download klasörü)", sub = "iptv_backup.json")) {
-            vm.toast(vm.exportBackup())
-        },
-        OptionItem(ListRow("Yedekten geri yükle (Download klasörü)", sub = if (confirm == 12) "Yüklemek için tekrar OK" else "iptv_backup.json")) {
-            confirmed(12, "Geri yüklemek için tekrar OK'a basın") { restoreBackup() }
-        },
-        OptionItem(ListRow("Favorileri temizle", sub = if (confirm == 13) "Onay için tekrar OK" else vm.favorites.size.toString())) {
-            confirmed(13, "Onaylamak için tekrar OK'a basın") { vm.clearFavorites(); vm.toast("Favoriler temizlendi") }
-        },
-        OptionItem(ListRow("Aktif kaynağı sil", sub = if (confirm == 14) "Onay için tekrar OK" else (src?.name ?: "-") + " · başka liste: Aktif kaynak > uzun bas")) {
-            confirmed(14, "Silmek için tekrar OK'a basın") { vm.deleteActive() }
-        },
-        OptionItem(ListRow("Uygulamayı yeniden başlat")) { vm.restartApp() },
-        OptionItem(ListRow("Uygulama sürümü", sub = "v$appVersion")) { vm.toast("dedplay v$appVersion") }
-    ) + (if (updateTop) emptyList() else listOf(updateRow))
+        ) +
+        section("Görünüm",
+            OptionItem(ListRow("Canlı TV görünümü", sub = viewLabel("live", vm.viewMode("live")))) { vm.cycleView("live") },
+            OptionItem(ListRow("Film görünümü", sub = viewLabel("movie", vm.viewMode("movie")))) { vm.cycleView("movie") },
+            OptionItem(ListRow("Dizi görünümü", sub = viewLabel("series", vm.viewMode("series")))) { vm.cycleView("series") },
+            OptionItem(ListRow("Tema rengi", sub = ThemeState.current.name)) { vm.cycleTheme() }
+        ) +
+        section("Oynatma",
+            OptionItem(ListRow("Görüntü oranı", sub = RESIZE_LABELS[vm.resizeMode])) { vm.cycleResize() },
+            OptionItem(ListRow("Tampon (arabellek)", sub = BUFFER_LABELS[vm.bufferMode])) { vm.cycleBuffer() },
+            OptionItem(ListRow("Uyku zamanlayıcı", sub = vm.sleepLabel())) { vm.cycleSleep() }
+        ) +
+        section("Açılış ve kumanda",
+            OptionItem(ListRow("Açılışta", sub = START_LABELS[vm.startMode])) { vm.cycleStartMode() },
+            OptionItem(ListRow("Geri tuşu", sub = BACK_LABELS[vm.backExit])) { vm.cycleBackExit() }
+        ) +
+        section("Gruplar, kanallar ve favoriler",
+            listOf(
+                OptionItem(ListRow("Canlı TV gruplarını yönet")) { vm.manageKind = "live"; vm.openScreen(Screen.MANAGE_GROUPS) },
+                OptionItem(ListRow("Film gruplarını yönet")) { vm.manageKind = "movie"; vm.openScreen(Screen.MANAGE_GROUPS) },
+                OptionItem(ListRow("Dizi gruplarını yönet")) { vm.manageKind = "series"; vm.openScreen(Screen.MANAGE_GROUPS) },
+                OptionItem(ListRow("Gizli kanalları geri aç", sub = if (confirm == 15) "Onay için tekrar OK" else "${vm.hiddenChannelCount()} kanal gizli")) {
+                    if (vm.hiddenChannelCount() == 0) vm.toast("Gizli kanal yok")
+                    else confirmed(15, "Hepsini geri açmak için tekrar OK'a basın") { vm.clearHiddenChannels(); vm.toast("Gizli kanallar geri açıldı") }
+                }
+            ) + scanItems + listOf(
+                OptionItem(ListRow("Favorileri temizle", sub = if (confirm == 13) "Onay için tekrar OK" else vm.favorites.size.toString())) {
+                    confirmed(13, "Onaylamak için tekrar OK'a basın") { vm.clearFavorites(); vm.toast("Favoriler temizlendi") }
+                }
+            )
+        ) +
+        section("Kayıt",
+            OptionItem(ListRow("Kayıtlar")) { vm.openScreen(Screen.RECORDINGS) },
+            OptionItem(ListRow("Kayıt yeri", sub = vm.recStorageLabel())) { vm.cycleRecStorage() }
+        ) +
+        section("Yedekleme",
+            OptionItem(ListRow("Yedek oluştur (Download klasörü)", sub = "iptv_backup.json")) {
+                vm.toast(vm.exportBackup())
+            },
+            OptionItem(ListRow("Yedekten geri yükle (Download klasörü)", sub = if (confirm == 12) "Yüklemek için tekrar OK" else "iptv_backup.json")) {
+                confirmed(12, "Geri yüklemek için tekrar OK'a basın") { restoreBackup() }
+            }
+        ) +
+        section("Uygulama",
+            listOf(
+                OptionItem(ListRow("Uygulama sürümü", sub = "v$appVersion")) { vm.toast("dedplay v$appVersion") },
+                OptionItem(ListRow("Uygulamayı yeniden başlat")) { vm.restartApp() }
+            ) + (if (updateTop) emptyList() else listOf(updateRow))
+        )
     val rows = items.map { it.row }
+    /** Baslik satirlarini atlayarak bir sonraki / onceki ayar (yoksa yerinde kalir). */
+    fun step(from: Int, dir: Int): Int {
+        var i = from + dir
+        while (i in rows.indices && rows[i].header) i += dir
+        return if (i in rows.indices) i else from
+    }
+    // Ilk acilista (veya liste degisince) secim bir basliga denk gelmesin
+    if (rows.getOrNull(sel)?.header == true) sel = step(sel, 1)
 
     /** Kaynak listesinde uzun OK / basili tut: iki kez yapilinca siler. */
     fun deleteAt(i: Int) {
@@ -165,12 +201,12 @@ fun SettingsScreen(vm: AppViewModel) {
             .tvKeys(
                 onUp = {
                     if (srcPicker) { srcSel = (srcSel - 1).coerceAtLeast(0); delConfirm = null }
-                    else { sel = (sel - 1).coerceAtLeast(0); confirm = -1 }
+                    else { sel = step(sel, -1); confirm = -1 }
                     true
                 },
                 onDown = {
                     if (srcPicker) { srcSel = (srcSel + 1).coerceAtMost((sourceItems.size - 1).coerceAtLeast(0)); delConfirm = null }
-                    else { sel = (sel + 1).coerceAtMost(rows.size - 1); confirm = -1 }
+                    else { sel = step(sel, 1); confirm = -1 }
                     true
                 },
                 onLeft = { if (srcPicker) { srcPicker = false; true } else false },
@@ -187,7 +223,7 @@ fun SettingsScreen(vm: AppViewModel) {
             Text("AYARLAR", color = Accent, fontSize = 26.sp, modifier = Modifier.padding(bottom = 16.dp))
             TvList(
                 rows, sel, Modifier.weight(1f).fillMaxWidth(),
-                onClick = { i -> sel = i; items.getOrNull(i)?.action?.invoke() }
+                onClick = { i -> if (!rows[i].header) { sel = i; items.getOrNull(i)?.action?.invoke() } }
             )
             Text(
                 "▲▼: Gezin · OK: Seç · Geri: Canlı TV", color = Color(0xFF94A3B8), fontSize = 13.sp,

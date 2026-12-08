@@ -1,6 +1,26 @@
 package com.iptv.tv.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import coil.compose.AsyncImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
@@ -53,6 +73,9 @@ fun BrowseScreen(vm: AppViewModel, kind: String) {
     val eps = vm.episodes
     val listSize = if (isSeries && eps != null) eps.size else items.size
     val iSel = iIdx.coerceIn(0, (listSize - 1).coerceAtLeast(0))
+    // Afisli izgara: Ayarlar > Film / dizi gorunumu. Dizi bolumleri her zaman liste.
+    val grid = vm.isGrid(kind) && !(isSeries && eps != null)
+    var gridCols by remember { mutableIntStateOf(5) }
 
     BackHandler {
         if (isSeries && vm.episodes != null) { vm.closeEpisodes(); iIdx = 0 }
@@ -80,23 +103,34 @@ fun BrowseScreen(vm: AppViewModel, kind: String) {
             .background(ScreenBg)
             .tvKeys(
                 onUp = {
-                    if (col == 0) gIdx = (gSel - 1).coerceAtLeast(0) else iIdx = (iSel - 1).coerceAtLeast(0)
+                    if (col == 0) gIdx = (gSel - 1).coerceAtLeast(0)
+                    else if (grid) { if (iSel - gridCols >= 0) iIdx = iSel - gridCols }
+                    else iIdx = (iSel - 1).coerceAtLeast(0)
                     true
                 },
                 onDown = {
+                    val last = (listSize - 1).coerceAtLeast(0)
                     if (col == 0) gIdx = (gSel + 1).coerceAtMost((groups.size - 1).coerceAtLeast(0))
-                    else iIdx = (iSel + 1).coerceAtMost((listSize - 1).coerceAtLeast(0))
+                    else if (grid) {
+                        // Alt satir varsa ona in; son satir eksikse son afise gec
+                        if (iSel / gridCols < last / gridCols) iIdx = (iSel + gridCols).coerceAtMost(last)
+                    }
+                    else iIdx = (iSel + 1).coerceAtMost(last)
                     true
                 },
                 onLeft = {
                     if (col == 1) {
-                        if (isSeries && vm.episodes != null) vm.closeEpisodes()
-                        col = 0
+                        if (grid && iSel % gridCols != 0) iIdx = iSel - 1
+                        else {
+                            if (isSeries && vm.episodes != null) vm.closeEpisodes()
+                            col = 0
+                        }
                     }
                     true
                 },
                 onRight = {
                     if (col == 0) { col = 1; iIdx = 0 }
+                    else if (grid && (iSel + 1) % gridCols != 0 && iSel + 1 < listSize) iIdx = iSel + 1
                     true
                 },
                 onOk = {
@@ -149,22 +183,127 @@ fun BrowseScreen(vm: AppViewModel, kind: String) {
                         )
                     } else {
                         PanelHeader(group?.uppercase() ?: "")
+                        if (grid) {
+                            val tiles = remember(items) { items.map { GridTile(it.name, it.logo) } }
+                            TileGrid(
+                                tiles, if (col == 1) iSel else -1, Modifier.weight(1f),
+                                emptyText = if (vm.episodesLoading) "Bölümler yükleniyor…" else "",
+                                onCols = { gridCols = it },
+                                onClick = { i -> col = 1; iIdx = i; openAt(i) }
+                            )
+                        } else {
                         val rows = remember(items) { items.map { ListRow(it.name, logo = it.logo) } }
                         TvList(
                             rows, if (col == 1) iSel else -1, Modifier.weight(1f), rowHeight = 64.dp,
                             emptyText = if (vm.episodesLoading) "Bölümler yükleniyor…" else "",
                             onClick = { i -> col = 1; iIdx = i; openAt(i) }
                         )
+                        }
                     }
                 }
             }
             Text(
-                "▶/OK: Listeye geç · ◀: Gruplara dön · Uzun OK (grup üstünde): gizle · Geri: Canlı TV",
+                "▶/OK: Listeye geç · ◀: Gruplara dön · Uzun OK (grup üstünde): gizle · Görünüm: Ayarlar · Geri: Canlı TV",
                 color = Color(0xFF94A3B8), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)
             )
         }
         if (vm.episodesLoading) {
             Text("Yükleniyor…", color = Color.White, fontSize = 20.sp, modifier = Modifier.align(Alignment.Center))
+        }
+    }
+}
+
+/** Izgaradaki tek kutu: afis / logo, ad, alt yazi (orn. kanal no) ve rozet (★ ▶). */
+data class GridTile(val title: String, val image: String, val sub: String = "", val badge: String = "")
+
+/**
+ * Afis (film / dizi) veya logo (canli TV) izgarasi. Secili kutuyu kendimiz yonetiriz (sanal odak),
+ * TvList gibi. poster = true: 2:3 afis, kirpilir; false: genis kutu, logo sigdirilir.
+ * onCols: ekrana sigan sutun sayisi (kumanda yon tuslari icin).
+ */
+@Composable
+fun TileGrid(
+    tiles: List<GridTile>,
+    selected: Int,
+    modifier: Modifier = Modifier,
+    poster: Boolean = true,
+    emptyText: String = "",
+    onCols: (Int) -> Unit,
+    onClick: (Int) -> Unit,
+    onLongClick: ((Int) -> Unit)? = null
+) {
+    if (tiles.isEmpty()) {
+        Box(modifier.padding(16.dp)) { Text(emptyText, color = Color.White, fontSize = 18.sp) }
+        return
+    }
+    BoxWithConstraints(modifier) {
+        // Afis ~150dp, logo kutusu ~130dp; dar ekranda en az 2 sutun
+        val cols = (maxWidth.value / (if (poster) 150f else 130f)).toInt().coerceIn(2, 8)
+        SideEffect { onCols(cols) }
+        val state = rememberLazyGridState()
+        LaunchedEffect(selected, cols, tiles.size) {
+            if (selected >= 0) state.scrollToItem(((selected / cols - 1).coerceAtLeast(0)) * cols)
+        }
+        val click by rememberUpdatedState(onClick)
+        val longClick by rememberUpdatedState(onLongClick)
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(cols),
+            state = state,
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            itemsIndexed(tiles) { i, t ->
+                val sel = i == selected
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .pointerInput(i) {
+                            detectTapGestures(onTap = { click(i) }, onLongPress = { longClick?.invoke(i) })
+                        }
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(if (poster) 2f / 3f else 16f / 10f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (sel) RowSelected else RowBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        // Resim yoksa / yuklenemezse arkada ad gorunur
+                        Text(
+                            t.title, color = Color(0xFF94A3B8), fontSize = 13.sp, textAlign = TextAlign.Center,
+                            maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(8.dp)
+                        )
+                        if (t.image.isNotEmpty()) {
+                            AsyncImage(
+                                model = t.image,
+                                contentDescription = t.title,
+                                contentScale = if (poster) ContentScale.Crop else ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize().then(if (poster) Modifier else Modifier.padding(10.dp))
+                            )
+                        }
+                        if (t.badge.isNotEmpty()) {
+                            Text(
+                                t.badge, color = Color(0xFFFFD54F), fontSize = 14.sp,
+                                modifier = Modifier.align(Alignment.TopEnd)
+                                    .background(Color(0xAA000000), RoundedCornerShape(bottomStart = 6.dp))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                        if (sel) Box(Modifier.fillMaxSize().border(3.dp, Accent, RoundedCornerShape(8.dp)))
+                    }
+                    Text(
+                        if (t.sub.isNotEmpty()) "${t.sub}. ${t.title}" else t.title,
+                        color = if (sel) Color.White else Accent,
+                        fontSize = 13.sp,
+                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp)
+                    )
+                }
+            }
         }
     }
 }

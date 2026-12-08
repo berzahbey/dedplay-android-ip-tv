@@ -97,7 +97,11 @@ val Accent: Color get() = ThemeState.current.accent
 val ScreenBg: Color get() = ThemeState.current.screen
 
 /** Listede gosterilecek tek satir. */
-data class ListRow(val title: String, val sub: String = "", val logo: String = "", val badge: String = "")
+data class ListRow(
+    val title: String, val sub: String = "", val logo: String = "", val badge: String = "",
+    /** Baslik satiri (orn. Ayarlar bolum adi): secilemez, sadece ara baslik olarak cizilir. */
+    val header: Boolean = false
+)
 
 /** Cihaz türü: TV, Tablet veya Telefon. */
 enum class DeviceType { TV, TABLET, PHONE }
@@ -364,6 +368,16 @@ fun TvList(
     }
     LazyColumn(state = state, modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         itemsIndexed(rows) { i, r ->
+            if (r.header) {
+                Text(
+                    r.title.uppercase(java.util.Locale("tr", "TR")),
+                    color = Accent.copy(alpha = 0.75f),
+                    fontSize = (textSize - 2f).sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp,
+                    modifier = Modifier.fillMaxWidth().padding(start = 6.dp, top = if (i == 0) 2.dp else 14.dp, bottom = 2.dp)
+                )
+            } else {
             val sel = i == selected
             val click by rememberUpdatedState(onClick)
             val longClick by rememberUpdatedState(onLongClick)
@@ -408,6 +422,7 @@ fun TvList(
                     Spacer(Modifier.width(8.dp))
                 }
                 if (r.badge.isNotEmpty()) Text(r.badge, color = Color(0xFFFFD54F), fontSize = textSize.sp)
+            }
             }
         }
     }

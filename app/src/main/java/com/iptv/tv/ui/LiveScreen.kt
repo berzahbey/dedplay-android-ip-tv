@@ -1,5 +1,7 @@
 package com.iptv.tv.ui
 
+import androidx.compose.ui.platform.LocalConfiguration
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -86,6 +88,9 @@ fun LiveScreen(vm: AppViewModel) {
     val channels = vm.itemsIn("live", vm.liveGroup)
     val gSel = groupIdx.coerceIn(0, (groups.size - 1).coerceAtLeast(0))
     val cSel = chanIdx.coerceIn(0, (channels.size - 1).coerceAtLeast(0))
+    // Kanallar logolu izgara mi liste mi (Ayarlar > Canli TV gorunumu)
+    val liveGrid = vm.isGrid("live")
+    var gridCols by remember { mutableIntStateOf(4) }
     var srcIdx by remember { mutableIntStateOf(0) }
     ResetBrightnessOnExit()
     val options = playerOptions(
@@ -221,7 +226,9 @@ fun LiveScreen(vm: AppViewModel) {
                         Panel.NONE -> vm.zap(1)
                         Panel.MENU -> menuIdx = (menuIdx - 1).coerceAtLeast(0)
                         Panel.GROUPS -> groupIdx = (gSel - 1).coerceAtLeast(0)
-                        Panel.CHANNELS -> chanIdx = (cSel - 1).coerceAtLeast(0)
+                        Panel.CHANNELS -> chanIdx =
+                            if (liveGrid) (if (cSel - gridCols >= 0) cSel - gridCols else cSel)
+                            else (cSel - 1).coerceAtLeast(0)
                         Panel.OPTIONS -> optIdx = (oSel - 1).coerceAtLeast(0)
                         Panel.EPG -> epgIdx = (eSel - 1).coerceAtLeast(0)
                         Panel.SOURCES -> srcIdx = (srcSel - 1).coerceAtLeast(0)
@@ -233,7 +240,13 @@ fun LiveScreen(vm: AppViewModel) {
                         Panel.NONE -> vm.zap(-1)
                         Panel.MENU -> menuIdx = (menuIdx + 1).coerceAtMost(MENU_ITEMS.size - 1)
                         Panel.GROUPS -> groupIdx = (gSel + 1).coerceAtMost((groups.size - 1).coerceAtLeast(0))
-                        Panel.CHANNELS -> chanIdx = (cSel + 1).coerceAtMost((channels.size - 1).coerceAtLeast(0))
+                        Panel.CHANNELS -> {
+                            val last = (channels.size - 1).coerceAtLeast(0)
+                            chanIdx = if (liveGrid) {
+                                // Alt satir varsa ona in; son satir eksikse son kanala gec
+                                if (cSel / gridCols < last / gridCols) (cSel + gridCols).coerceAtMost(last) else cSel
+                            } else (cSel + 1).coerceAtMost(last)
+                        }
                         Panel.OPTIONS -> optIdx = (oSel + 1).coerceAtMost((options.size - 1).coerceAtLeast(0))
                         Panel.EPG -> epgIdx = (eSel + 1).coerceAtMost((epgList.size - 1).coerceAtLeast(0))
                         Panel.SOURCES -> srcIdx = (srcSel + 1).coerceAtMost((vm.sources.size - 1).coerceAtLeast(0))
@@ -245,7 +258,8 @@ fun LiveScreen(vm: AppViewModel) {
                 onLeft = {
                     when (panel) {
                         Panel.NONE -> openChannels()
-                        Panel.CHANNELS -> openGroups()
+                        Panel.CHANNELS ->
+                            if (liveGrid && cSel % gridCols != 0) chanIdx = cSel - 1 else openGroups()
                         Panel.GROUPS -> { menuIdx = 0; panel = Panel.MENU }
                         Panel.MENU -> {}
                         Panel.OPTIONS -> panel = Panel.NONE
@@ -256,7 +270,9 @@ fun LiveScreen(vm: AppViewModel) {
                 onRight = {
                     when (panel) {
                         Panel.NONE -> openOptions() // izlenen kanalin secenekleri (sag tarafta acilir)
-                        Panel.CHANNELS -> panel = Panel.NONE
+                        Panel.CHANNELS ->
+                            if (liveGrid && (cSel + 1) % gridCols != 0 && cSel + 1 < channels.size) chanIdx = cSel + 1
+                            else panel = Panel.NONE
                         Panel.GROUPS -> openChannels()
                         Panel.MENU -> openGroups()
                         Panel.OPTIONS, Panel.EPG, Panel.SOURCES -> {}
@@ -465,7 +481,7 @@ fun LiveScreen(vm: AppViewModel) {
                 )
                 Hint(if (isTv) "OK: Kanallar · Uzun OK: grubu gizle · ◀: Menü · ▶: Kanallar" else "Gruba dokun: kanalları aç")
             }
-            Panel.CHANNELS -> SidePanel(620) {
+            Panel.CHANNELS -> SidePanel(if (liveGrid) 900 else 620, wide = liveGrid) {
                 if (isTv) PanelHeader(vm.liveGroup.uppercase())
                 else {
                     Row(
@@ -489,20 +505,32 @@ fun LiveScreen(vm: AppViewModel) {
                         badge = (if (vm.isDead(c)) "✕" else "") + (if (vm.isFav(c)) "★" else "") + (if (playing) "▶" else "")
                     )
                 }
-                TvList(
+                val emptyText = if (vm.liveGroup == FAV_GROUP)
+                    "Henüz favori yok.\nBir kanalın üzerinde OK tuşuna uzun basın."
+                else "Bu grupta kanal yok."
+                if (liveGrid) {
+                    TileGrid(
+                        tiles = rows.map { GridTile(it.title, it.logo, sub = it.sub, badge = it.badge) },
+                        selected = cSel,
+                        modifier = Modifier.weight(1f),
+                        poster = false,
+                        emptyText = emptyText,
+                        onCols = { gridCols = it },
+                        onClick = { i -> channels.getOrNull(i)?.let { vm.playLive(it); panel = Panel.NONE } },
+                        onLongClick = { i -> chanIdx = i; channels.getOrNull(i)?.let { toggleFav(it) } }
+                    )
+                } else TvList(
                     rows = rows,
                     selected = cSel,
                     modifier = Modifier.weight(1f),
-                    emptyText = if (vm.liveGroup == FAV_GROUP)
-                        "Henüz favori yok.\nBir kanalın üzerinde OK tuşuna uzun basın."
-                    else "Bu grupta kanal yok.",
+                    emptyText = emptyText,
                     onClick = { i -> channels.getOrNull(i)?.let { vm.playLive(it); panel = Panel.NONE } },
                     onLongClick = { i -> chanIdx = i; channels.getOrNull(i)?.let { toggleFav(it) } }
                 )
                 channels.getOrNull(cSel)?.let { sel ->
                     Box(Modifier.padding(top = 6.dp)) { EpgInfo(vm, sel, showProgress = false) }
                 }
-                Hint(if (isTv) "OK: İzle · Uzun OK: Favori ★ · ◀: Gruplar · ▶: Kapat" else "Dokun: İzle · Uzun bas: Favori ★ · 5 sn dokunulmazsa kapanır")
+                Hint(if (isTv) (if (liveGrid) "OK: İzle · Uzun OK: Favori ★ · Yön tuşları: gezin · Görünüm: Ayarlar" else "OK: İzle · Uzun OK: Favori ★ · ◀: Gruplar · ▶: Kapat") else "Dokun: İzle · Uzun bas: Favori ★ · 5 sn dokunulmazsa kapanır")
             }
             Panel.EPG -> {
                 val planned = Recorder.scheduled
@@ -562,13 +590,21 @@ fun LiveScreen(vm: AppViewModel) {
 }
 
 @Composable
-private fun SidePanel(widthDp: Int, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+private fun SidePanel(
+    widthDp: Int,
+    wide: Boolean = false,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
+) {
+    // Izgara (wide): TV'de de ekranin %65'ine kadar genisler, yoksa sadece 2-3 logo sigar
+    val screen = LocalConfiguration.current.screenWidthDp
+    val w = if (wide) minOf(widthDp.toFloat(), screen * (if (screen < 700) 0.92f else 0.65f)).toInt().dp
+            else panelWidth(widthDp)
     Box(Modifier.fillMaxSize()) {
         Column(
             Modifier
                 .align(Alignment.CenterStart)
                 .fillMaxHeight()
-                .width(panelWidth(widthDp))
+                .width(w)
                 .background(PanelBg)
                 .swallowTouches()
                 .padding(12.dp),

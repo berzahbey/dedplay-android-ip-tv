@@ -118,6 +118,10 @@ class Store(private val ctx: Context) {
         get() = prefs.getBoolean("hideDead", false)
         set(v) { prefs.edit().putBoolean("hideDead", v).apply() }
 
+    /** Bolum gorunumu: 0 = izgara, 1 = liste. Varsayilan: canli TV liste, film / dizi afisli izgara. */
+    fun viewMode(kind: String): Int = prefs.getInt("view:$kind", if (kind == "live") 1 else 0)
+    fun setViewMode(kind: String, v: Int) { prefs.edit().putInt("view:$kind", v).apply() }
+
     /** Geri tusu: 0 = iki kez basinca cikar, 1 = cikmaz (sadece Home). */
     var backExit: Int
         get() = prefs.getInt("backExit", 0)
