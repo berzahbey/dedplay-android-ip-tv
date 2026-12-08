@@ -203,6 +203,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val swVideoUrls = HashSet<String>()
     /** Ana oynaticinin kodek secicisi okur (oynatma is parcaciginda) */
     @Volatile private var preferSwVideo = false
+    /** Ayarlar > Goruntu cozucu: 0 = otomatik, 1 = donanim, 2 = yazilim (oynatma is parcacigi da okur) */
+    @Volatile private var decoderModeV = store.decoderMode.coerceIn(0, DECODER_LABELS.size - 1)
+    var decoderMode by mutableIntStateOf(decoderModeV)
+        private set
+    /** Bu kanal yazilim cozucuyle mi acilmali (ayar + otomatik gecis) */
+    private fun wantSwVideo(): Boolean = decoderModeV == 2 || (decoderModeV == 0 && preferSwVideo)
     /** Acik goruntu cozucusu yazilim mi (c2.android / OMX.google / ffmpeg): CPU 1080p'ye yetismeyebilir */
     @Volatile private var videoDecoderSw = false
     private val LOG = "dedplay"
@@ -252,7 +258,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // (Burada yerel: player sinif basinda kuruldugu icin sinif alani henuz hazir olmazdi.)
         val codecSelector = MediaCodecSelector { mime, secure, tunneling ->
             val list = MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
-            if (preferSwVideo && mime.startsWith("video/")) list.sortedBy { if (it.softwareOnly) 0 else 1 } else list
+            if (!mime.startsWith("video/")) list
+            else if (wantSwVideo()) list.sortedBy { if (it.softwareOnly) 0 else 1 }
+            else list.sortedBy { if (it.softwareOnly) 1 else 0 } // donanim once (yoksa yine yazilima duser)
         }
         return ExoPlayer.Builder(app, renderers(app).setMediaCodecSelector(codecSelector))
             .setMediaSourceFactory(
@@ -329,7 +337,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // TV: donanim goruntu cozucusu coktu (orn. Mi Box'ta 720p H.264 "HD" kanallar).
                 // Once bu kanalda yazilim cozucusune gec; yine cokerse tam kareyle (IDR) ac.
                 // Diger kanallar etkilenmez (eskisi gibi hizli acilir).
-                if (isTv && liveMode && isVideoCodecCrash(error) && decoderRetries < 2) {
+                // Artik her cihazda (telefon, tablet, TV gorunmeyen kutular): sadece Otomatik modda.
+                if (decoderModeV == 0 && (liveMode || !preferSwVideo) && isVideoCodecCrash(error) && decoderRetries < 2) {
                     decoderRetries++
                     if (!preferSwVideo) {
                         swVideoUrls.add(playingUrl)
@@ -739,7 +748,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // ExoPlayer acik cozucuyu kanal degisince yeniden kullaniyor: bir kanal yuzunden yazilim cozucusune
         // gecildiyse sonraki butun kanallar da yazilimda (CPU) kaliyordu -> 1080p'de 2 sn oynat / dur.
         // Bu kanal yazilim istemiyorsa cozucuyu kapat; donanim cozucusu yeniden acilsin.
-        if (!preferSwVideo && videoDecoderSw) {
+        if (!wantSwVideo() && videoDecoderSw) {
             android.util.Log.i(LOG, "yazilim cozucusu kapatiliyor, donanima donuluyor")
             player.stop()
             videoDecoderSw = false
@@ -1618,7 +1627,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
         )
         val load = DefaultLoadControl.Builder().setBufferDurationsMs(5_000, 15_000, 1_000, 2_000).build()
-        return ExoPlayer.Builder(app, renderers(app))
+        // Coklu ekran: "Yazilim" secildiyse karolar da yazilimla acilir (4 yazilim cozucu islemciyi zorlar)
+        val tileSelector = MediaCodecSelector { mime, secure, tunneling ->
+            val list = MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling)
+            if (decoderModeV == 2 && mime.startsWith("video/")) list.sortedBy { if (it.softwareOnly) 0 else 1 } else list
+        }
+        return ExoPlayer.Builder(app, renderers(app).setMediaCodecSelector(tileSelector))
             .setMediaSourceFactory(
                 // DefaultDataSource: http(s) -> OkHttp, file:// (kayitlar) -> dosya
                 DefaultMediaSourceFactory(app, extractors).setDataSourceFactory(
@@ -1741,6 +1755,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         resizeMode = (resizeMode + 1) % RESIZE_LABELS.size
         store.resizeMode = resizeMode
         toast("Görüntü: ${RESIZE_LABELS[resizeMode]}")
+    }
+
+    fun cycleDecoder() {
+        decoderModeV = (decoderModeV + 1) % DECODER_LABELS.size
+        decoderMode = decoderModeV
+        store.decoderMode = decoderModeV
+        toast("Görüntü çözücü: ${DECODER_LABELS[decoderModeV]}")
+        // Acik yayini yeni cozucuyle hemen yeniden ac
+        if (playingUrl.isNotEmpty()) {
+            player.stop()
+            videoDecoderSw = false
+            decoderRetries = 0
+            reloadCurrent()
+        }
+    }
+
+    /** Su an acik goruntu cozucusu (secenekler panelinde gosterilir). */
+    fun decoderNow(): String = when {
+        videoDecoderName.isEmpty() -> DECODER_LABELS[decoderMode]
+        videoDecoderSw -> DECODER_LABELS[decoderMode] + " · şu an yazılım"
+        else -> DECODER_LABELS[decoderMode] + " · şu an donanım"
     }
 
     fun cycleBuffer() {
@@ -1979,6 +2014,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         startMode = store.startMode
         backExit = store.backExit
         viewModes = loadViewModes()
+        decoderModeV = store.decoderMode.coerceIn(0, DECODER_LABELS.size - 1)
+        decoderMode = decoderModeV
         refreshMode = store.refreshMode.coerceIn(0, REFRESH_LABELS.size - 1)
         com.iptv.tv.ui.ThemeState.index = store.theme.coerceIn(0, com.iptv.tv.ui.THEMES.size - 1)
         multiLayout = store.loadMultiLayout()

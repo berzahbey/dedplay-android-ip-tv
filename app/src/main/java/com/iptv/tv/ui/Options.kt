@@ -54,6 +54,7 @@ fun playerOptions(vm: AppViewModel, live: Boolean, onEpg: () -> Unit = {}, onSou
     list.add(OptionItem(ListRow("Ses", sub = vm.trackSummary(C.TRACK_TYPE_AUDIO))) { vm.cycleTrack(C.TRACK_TYPE_AUDIO) })
     list.add(OptionItem(ListRow("Altyazı", sub = vm.trackSummary(C.TRACK_TYPE_TEXT))) { vm.cycleTrack(C.TRACK_TYPE_TEXT) })
     list.add(OptionItem(ListRow("Görüntü oranı", sub = RESIZE_LABELS[vm.resizeMode])) { vm.cycleResize() })
+    list.add(OptionItem(ListRow("Görüntü çözücü", sub = vm.decoderNow())) { vm.cycleDecoder() })
     if (live) {
         val ch = vm.currentChannel
         val rec = if (ch != null) Recorder.runningFor(vm.recordUrl(ch)) else null

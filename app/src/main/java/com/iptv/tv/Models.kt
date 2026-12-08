@@ -78,6 +78,8 @@ val REFRESH_MS = listOf(0L, DAY_MS, 3 * DAY_MS, 7 * DAY_MS, -1L)
 
 val RESIZE_LABELS = listOf("Sığdır", "Doldur (kırp)", "Uzat", "Yakınlaştır (siyah bantları kaldır)")
 val BUFFER_LABELS = listOf("Düşük (hızlı açılış)", "Normal", "Yüksek (az takılma)")
+/** Goruntu cozucu (Ayarlar > Oynatma): 0 = otomatik, 1 = sadece donanim, 2 = yazilim */
+val DECODER_LABELS = listOf("Otomatik (donanım, sorun olursa yazılım)", "Donanım", "Yazılım (işlemci)")
 val START_LABELS = listOf("Favorilerdeki ilk kanal", "Son izlenen kanal")
 /** Bolum gorunumu (Ayarlar): 0 = izgara, 1 = liste. Her bolum (live / movie / series) ayri. */
 fun viewLabel(kind: String, mode: Int): String =

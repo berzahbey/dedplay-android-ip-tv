@@ -29,6 +29,7 @@ import com.iptv.tv.RESIZE_LABELS
 import com.iptv.tv.START_LABELS
 import com.iptv.tv.BACK_LABELS
 import com.iptv.tv.viewLabel
+import com.iptv.tv.DECODER_LABELS
 import com.iptv.tv.REFRESH_LABELS
 import com.iptv.tv.Screen
 
@@ -119,6 +120,7 @@ fun SettingsScreen(vm: AppViewModel) {
         section("Oynatma",
             OptionItem(ListRow("Görüntü oranı", sub = RESIZE_LABELS[vm.resizeMode])) { vm.cycleResize() },
             OptionItem(ListRow("Tampon (arabellek)", sub = BUFFER_LABELS[vm.bufferMode])) { vm.cycleBuffer() },
+            OptionItem(ListRow("Görüntü çözücü", sub = DECODER_LABELS[vm.decoderMode])) { vm.cycleDecoder() },
             OptionItem(ListRow("Uyku zamanlayıcı", sub = vm.sleepLabel())) { vm.cycleSleep() }
         ) +
         section("Açılış ve kumanda",
