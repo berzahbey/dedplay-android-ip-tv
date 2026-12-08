@@ -103,6 +103,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var episodesLoading by mutableStateOf(false)
         private set
     var manageKind by mutableStateOf("live")
+    /** Canli TV acilinca ana menu bu satir secili acilsin (-1 = acma). Filmler / Diziler'den sol tusla donus. */
+    var pendingMenu = -1
     /** Kaynak ekleme ekrani duzenleme modunda acildiysa duzenlenen kaynagin id si. */
     var editSourceId by mutableStateOf<String?>(null)
     var searchQuery by mutableStateOf("")

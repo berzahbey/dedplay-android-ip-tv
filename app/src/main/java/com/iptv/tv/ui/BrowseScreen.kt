@@ -119,7 +119,11 @@ fun BrowseScreen(vm: AppViewModel, kind: String) {
                     true
                 },
                 onLeft = {
-                    if (col == 1) {
+                    if (col == 0) {
+                        // Kategorilerdeyken sol: ana menu (Filmler / Diziler satiri secili)
+                        vm.pendingMenu = if (isSeries) 2 else 1
+                        vm.openScreen(Screen.LIVE)
+                    } else if (col == 1) {
                         if (grid && iSel % gridCols != 0) iIdx = iSel - 1
                         else {
                             if (isSeries && vm.episodes != null) vm.closeEpisodes()
@@ -205,7 +209,7 @@ fun BrowseScreen(vm: AppViewModel, kind: String) {
                 }
             }
             Text(
-                "▶/OK: Listeye geç · ◀: Gruplara dön · Uzun OK (grup üstünde): gizle · Görünüm: Ayarlar · Geri: Canlı TV",
+                "▶/OK: Listeye geç · ◀: Gruplara dön / ana menü · Uzun OK (grup üstünde): gizle · Geri: Canlı TV",
                 color = Color(0xFF94A3B8), fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)
             )
         }

@@ -140,6 +140,15 @@ fun LiveScreen(vm: AppViewModel) {
         panel = Panel.CHANNELS
     }
 
+    // Filmler / Diziler kategorilerinde sol tus: ana menu, geldigi satir secili acilir
+    LaunchedEffect(Unit) {
+        if (vm.pendingMenu >= 0) {
+            menuIdx = vm.pendingMenu.coerceIn(0, MENU_ITEMS.size - 1)
+            vm.pendingMenu = -1
+            panel = Panel.MENU
+        }
+    }
+
     fun menuAction(i: Int) {
         when (i) {
             0 -> panel = Panel.NONE
