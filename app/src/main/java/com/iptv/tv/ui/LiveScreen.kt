@@ -493,6 +493,9 @@ fun LiveScreen(vm: AppViewModel) {
                         TvButton("Ara", compact = true) { panel = Panel.NONE; vm.openScreen(Screen.SEARCH) }
                         TvButton("Menü", compact = true) { menuIdx = 0; panel = Panel.MENU }
                         TvButton("Seçenekler", compact = true) { openOptions() }
+                        // Coklu ekrana tek dokunusla
+                        TvButton("⊟ 2'li", compact = true) { panel = Panel.NONE; vm.openMulti(2) }
+                        TvButton("⊞ 4'lü", compact = true) { panel = Panel.NONE; vm.openMulti(4) }
                     }
                     PanelHeader(vm.liveGroup.uppercase())
                 }
@@ -582,6 +585,8 @@ fun LiveScreen(vm: AppViewModel) {
                     TvButton("Ara") { touchBar = false; vm.openScreen(Screen.SEARCH) }
                     TvButton("Menü") { touchBar = false; menuIdx = 0; panel = Panel.MENU }
                     TvButton("Seçenekler") { touchBar = false; openOptions() }
+                    TvButton("⊟ 2'li ekran") { touchBar = false; vm.openMulti(2) }
+                    TvButton("⊞ 4'lü ekran") { touchBar = false; vm.openMulti(4) }
                     TvButton("◀◀ Önceki") { vm.goPrevious() }
                 }
             }

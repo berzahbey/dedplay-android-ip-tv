@@ -1691,6 +1691,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         store.saveMultiTiles(multiTiles.toList())
     }
 
+    /** Coklu ekrani dogrudan 2'li veya 4'lu acar (tek dokunus). */
+    fun openMulti(layout: Int) {
+        multiLayout = layout
+        store.saveMultiLayout(layout)
+        if (multiFocus >= layout) multiFocus = 0
+        openScreen(Screen.MULTI)
+    }
+
     fun saveMultiLayout(layout: Int) {
         store.saveMultiLayout(layout)
     }

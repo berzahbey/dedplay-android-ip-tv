@@ -69,7 +69,8 @@ fun playerOptions(vm: AppViewModel, live: Boolean, onEpg: () -> Unit = {}, onSou
         }
         list.add(OptionItem(ListRow("Yayın akışı · kayıt planla", sub = if (vm.epg[ch?.id ?: ""].isNullOrEmpty()) "akış yok" else "")) { onEpg() })
         list.add(OptionItem(ListRow("Yayın akışı saat farkı", sub = vm.epgOffsetLabel(ch))) { vm.cycleEpgOffset() })
-        list.add(OptionItem(ListRow("Çoklu ekran (2'li / 4'lü)"), closes = true) { vm.openScreen(Screen.MULTI) })
+        list.add(OptionItem(ListRow("⊟ Çoklu ekran · 2'li"), closes = true) { vm.openMulti(2) })
+        list.add(OptionItem(ListRow("⊞ Çoklu ekran · 4'lü"), closes = true) { vm.openMulti(4) })
         if (ch != null) {
             val hid = vm.isChannelHidden(ch)
             list.add(OptionItem(ListRow(if (hid) "Kanalı listede göster" else "Kanalı listeden gizle", sub = ch.name)) {

@@ -86,7 +86,8 @@ fun MultiScreen(vm: AppViewModel) {
     val device = rememberDeviceType()
     val isTv = device == DeviceType.TV
 
-    LaunchedEffect(activity) { active = true; delay(4000); active = false }
+    // Alt cubuk: TV'de 4 sn, dokunmatikte 6 sn gorunur (her tus / dokunma sureyi yeniler)
+    LaunchedEffect(activity) { active = true; delay(if (isTv) 4000 else 6000); active = false }
     LaunchedEffect(Unit) { vm.multiEnsureInitial() }
     // Picker işlemsiz 10 sn sonra kapanır (her tuşta sayaç sıfırlanır)
     LaunchedEffect(activity, picker) {
@@ -329,6 +330,12 @@ fun MultiScreen(vm: AppViewModel) {
             .fillMaxSize()
             .background(Color.Black)
             .onPreviewKeyEvent { activity++; false }
+            // Her dokunma (karolar dahil) alt cubugu gosterir: 2'li / 4'lu tek dokunusla degisir
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) { awaitPointerEvent(PointerEventPass.Initial); activity++ }
+                }
+            }
             // Dokunmatik: sağa/sola sürükle ile karolar arasında geçiş
             .touchGestures(
                 onSwipeRight = {
@@ -443,7 +450,10 @@ fun MultiScreen(vm: AppViewModel) {
                             // TV'de 2'li kâro ise görüntüyü kâro içine maksimum boyutta yerleştir
                             modifier = if (isTv && layout == 2) Modifier.weight(1f).fillMaxHeight().padding(0.dp)
                             else Modifier.weight(1f).fillMaxHeight().padding(2.dp),
-                            onTap = { if (focus == i) openPicker() else focus = i },
+                            // Secili karo veya bos karo: tek dokunusla kanal listesi acilir
+                            onTap = {
+                                if (focus == i || tiles.getOrNull(i) == null) { focus = i; openPicker() } else focus = i
+                            },
                             onLongPress = { vm.fullscreenFromMulti(tiles.getOrNull(i)) },
                             isTv = isTv,
                             layout = layout
@@ -609,16 +619,21 @@ fun MultiScreen(vm: AppViewModel) {
                     .padding(bottom = padSizeDp(10)),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                BarChip(if (layout == 2) "⊞ 4'lü ekran" else "⊟ 2'li ekran") {
-                    layout = if (layout == 2) 4 else 2
-                    vm.multiLayout = layout
-                    vm.saveMultiLayout(layout)
-                    if (focus >= layout) focus = 0
+                // Dogrudan 2'li / 4'lu (secili olan vurgulu): tek dokunus
+                listOf(2, 4).forEach { n ->
+                    BarChip(if (n == 2) "⊟ 2'li" else "⊞ 4'lü", selected = layout == n) {
+                        if (layout != n) {
+                            layout = n
+                            vm.multiLayout = n
+                            vm.saveMultiLayout(n)
+                            if (focus >= n) focus = 0
+                        }
+                    }
                 }
-                BarChip("OK: Kanal değiştir") { openPicker() }
-                BarChip("Uzun OK: Tam ekran") { vm.fullscreenFromMulti(tiles.getOrNull(focus)) }
+                BarChip(if (isTv) "OK: Kanal değiştir" else "Kanal değiştir") { openPicker() }
+                BarChip(if (isTv) "Uzun OK: Tam ekran" else "Tam ekran") { vm.fullscreenFromMulti(tiles.getOrNull(focus)) }
                 BarChip("Menü") { showMenu = true }
-                BarChip("Geri: Çık") { vm.openScreen(Screen.LIVE) }
+                BarChip(if (isTv) "Geri: Çık" else "Çık") { vm.openScreen(Screen.LIVE) }
             }
         }
     }
@@ -654,7 +669,7 @@ private fun Tile(
             }
         } else {
             Text(
-                "Boş kâro\nOK: kanal seç", color = Color(0xFF94A3B8),
+                if (isTv) "Boş kâro\nOK: kanal seç" else "Boş kâro\nDokun: kanal seç", color = Color(0xFF94A3B8),
                 fontSize = txtSize(18f).sp,
                 modifier = Modifier.align(Alignment.Center)
             )
@@ -691,11 +706,12 @@ private fun Tile(
 }
 
 @Composable
-private fun BarChip(text: String, onClick: () -> Unit) {
+private fun BarChip(text: String, selected: Boolean = false, onClick: () -> Unit) {
     Text(
-        text, color = Color(0xFFE2E8F0), fontSize = txtSize(14f).sp,
+        text, color = if (selected) Color.Black else Color(0xFFE2E8F0), fontSize = txtSize(14f).sp,
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
         modifier = Modifier
-            .background(Color(0xCC000000), RoundedCornerShape(8.dp))
+            .background(if (selected) Accent else Color(0xCC000000), RoundedCornerShape(8.dp))
             .pointerInput(Unit) { detectTapGestures { onClick() } }
             .padding(horizontal = padSizeDp(12), vertical = padSizeDp(6))
     )
