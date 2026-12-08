@@ -29,6 +29,7 @@ import com.iptv.tv.RESIZE_LABELS
 import com.iptv.tv.START_LABELS
 import com.iptv.tv.BACK_LABELS
 import com.iptv.tv.viewLabel
+import com.iptv.tv.posterColsLabel
 import com.iptv.tv.DECODER_LABELS
 import com.iptv.tv.REFRESH_LABELS
 import com.iptv.tv.Screen
@@ -115,6 +116,7 @@ fun SettingsScreen(vm: AppViewModel) {
             OptionItem(ListRow("Canlı TV görünümü", sub = viewLabel("live", vm.viewMode("live")))) { vm.cycleView("live") },
             OptionItem(ListRow("Film görünümü", sub = viewLabel("movie", vm.viewMode("movie")))) { vm.cycleView("movie") },
             OptionItem(ListRow("Dizi görünümü", sub = viewLabel("series", vm.viewMode("series")))) { vm.cycleView("series") },
+            OptionItem(ListRow("Satır başına afiş", sub = posterColsLabel(vm.posterCols))) { vm.cyclePosterCols() },
             OptionItem(ListRow("Tema rengi", sub = ThemeState.current.name)) { vm.cycleTheme() }
         ) +
         section("Oynatma",

@@ -118,6 +118,11 @@ class Store(private val ctx: Context) {
         get() = prefs.getBoolean("hideDead", false)
         set(v) { prefs.edit().putBoolean("hideDead", v).apply() }
 
+    /** Satir basina afis: 0 = otomatik */
+    var posterCols: Int
+        get() = prefs.getInt("posterCols", 0)
+        set(v) { prefs.edit().putInt("posterCols", v).apply() }
+
     /** Goruntu cozucu: 0 = otomatik, 1 = donanim, 2 = yazilim */
     var decoderMode: Int
         get() = prefs.getInt("decoder", 0)

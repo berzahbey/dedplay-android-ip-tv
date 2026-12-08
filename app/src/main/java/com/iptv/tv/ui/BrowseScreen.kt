@@ -5,7 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -187,6 +187,7 @@ fun BrowseScreen(vm: AppViewModel, kind: String) {
                             val tiles = remember(items) { items.map { GridTile(it.name, it.logo) } }
                             TileGrid(
                                 tiles, if (col == 1) iSel else -1, Modifier.weight(1f),
+                                fixedCols = vm.posterCols,
                                 emptyText = if (vm.episodesLoading) "Bölümler yükleniyor…" else "",
                                 onCols = { gridCols = it },
                                 onClick = { i -> col = 1; iIdx = i; openAt(i) }
@@ -227,6 +228,8 @@ fun TileGrid(
     selected: Int,
     modifier: Modifier = Modifier,
     poster: Boolean = true,
+    /** Satir basina kutu; 0 = otomatik (TV'de afis 4, diger cihazlarda genislige gore) */
+    fixedCols: Int = 0,
     emptyText: String = "",
     onCols: (Int) -> Unit,
     onClick: (Int) -> Unit,
@@ -237,12 +240,32 @@ fun TileGrid(
         return
     }
     BoxWithConstraints(modifier) {
-        // Afis ~150dp, logo kutusu ~130dp; dar ekranda en az 2 sutun
-        val cols = (maxWidth.value / (if (poster) 150f else 130f)).toInt().coerceIn(2, 8)
+        val tv = rememberIsTv()
+        val hGap = 10.dp
+        val vGap = 12.dp
+        val titleH = 38.dp // 2 satir ad: sabit yukseklik, satirlar hep ayni boyda olsun
+        // Sutun: ayar > TV'de afis 4 > genislige gore (afis ~150dp, logo ~130dp)
+        val cols = when {
+            fixedCols > 0 -> fixedCols
+            poster && tv -> 4
+            else -> (maxWidth.value / (if (poster) 150f else 130f)).toInt()
+        }.coerceIn(2, 8)
         SideEffect { onCols(cols) }
+        // Ekrana tam sigan satir sayisi: yarim (kesik) satir kalmasin diye kutu boyu yukseklige gore ayarlanir
+        val cellW = (maxWidth - hGap * (cols - 1)) / cols
+        val naturalImgH = cellW * (if (poster) 1.5f else 0.625f)
+        val naturalRowH = naturalImgH + titleH + vGap
+        val rowsFit = Math.round((maxHeight + vGap) / naturalRowH).coerceAtLeast(1)
+        val imgH = ((maxHeight - vGap * (rowsFit - 1)) / rowsFit - titleH).coerceAtLeast(48.dp)
+        // Kaydirma satir satir: secili satir hep tam gorunur, ust satir sabit kalir
         val state = rememberLazyGridState()
-        LaunchedEffect(selected, cols, tiles.size) {
-            if (selected >= 0) state.scrollToItem(((selected / cols - 1).coerceAtLeast(0)) * cols)
+        var topRow by remember { mutableIntStateOf(0) }
+        LaunchedEffect(selected, cols, rowsFit, tiles.size) {
+            if (selected < 0) return@LaunchedEffect
+            val r = selected / cols
+            if (r < topRow) topRow = r
+            else if (r >= topRow + rowsFit) topRow = r - rowsFit + 1
+            state.scrollToItem(topRow * cols)
         }
         val click by rememberUpdatedState(onClick)
         val longClick by rememberUpdatedState(onLongClick)
@@ -250,8 +273,8 @@ fun TileGrid(
             columns = GridCells.Fixed(cols),
             state = state,
             modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(hGap),
+            verticalArrangement = Arrangement.spacedBy(vGap)
         ) {
             itemsIndexed(tiles) { i, t ->
                 val sel = i == selected
@@ -265,7 +288,7 @@ fun TileGrid(
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .aspectRatio(if (poster) 2f / 3f else 16f / 10f)
+                            .height(imgH)
                             .clip(RoundedCornerShape(8.dp))
                             .background(if (sel) RowSelected else RowBg),
                         contentAlignment = Alignment.Center
@@ -299,8 +322,9 @@ fun TileGrid(
                         fontSize = 13.sp,
                         fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
                         maxLines = 2,
+                        lineHeight = 15.sp,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp)
+                        modifier = Modifier.height(titleH).padding(top = 4.dp, start = 2.dp, end = 2.dp)
                     )
                 }
             }

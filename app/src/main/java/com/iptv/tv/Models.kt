@@ -80,6 +80,9 @@ val RESIZE_LABELS = listOf("Sığdır", "Doldur (kırp)", "Uzat", "Yakınlaştı
 val BUFFER_LABELS = listOf("Düşük (hızlı açılış)", "Normal", "Yüksek (az takılma)")
 /** Goruntu cozucu (Ayarlar > Oynatma): 0 = otomatik, 1 = sadece donanim, 2 = yazilim */
 val DECODER_LABELS = listOf("Otomatik (donanım, sorun olursa yazılım)", "Donanım", "Yazılım (işlemci)")
+/** Satir basina afis (Ayarlar > Gorunum): 0 = otomatik (TV'de 4) */
+val POSTER_COLS = listOf(0, 3, 4, 5, 6)
+fun posterColsLabel(n: Int) = if (n == 0) "Otomatik (TV'de 4)" else "$n afiş"
 val START_LABELS = listOf("Favorilerdeki ilk kanal", "Son izlenen kanal")
 /** Bolum gorunumu (Ayarlar): 0 = izgara, 1 = liste. Her bolum (live / movie / series) ayri. */
 fun viewLabel(kind: String, mode: Int): String =

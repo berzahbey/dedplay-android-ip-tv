@@ -119,6 +119,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private fun loadViewModes() = listOf("live", "movie", "series").associateWith { store.viewMode(it).coerceIn(0, 1) }
     fun viewMode(kind: String): Int = viewModes[kind] ?: 1
+    /** Film / dizi izgarasinda satir basina afis (0 = otomatik) */
+    var posterCols by mutableIntStateOf(store.posterCols.takeIf { it in POSTER_COLS } ?: 0)
+        private set
+    fun cyclePosterCols() {
+        posterCols = POSTER_COLS[(POSTER_COLS.indexOf(posterCols) + 1) % POSTER_COLS.size]
+        store.posterCols = posterCols
+        toast("Satır başına afiş: ${posterColsLabel(posterCols)}")
+    }
     fun isGrid(kind: String): Boolean = viewMode(kind) == 0
     var refreshMode by mutableIntStateOf(store.refreshMode.coerceIn(0, REFRESH_LABELS.size - 1))
     /** Gizlenen tek tek kanallar: "kaynakId|kanalId" */
@@ -2022,6 +2030,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         startMode = store.startMode
         backExit = store.backExit
         viewModes = loadViewModes()
+        posterCols = store.posterCols.takeIf { it in POSTER_COLS } ?: 0
         decoderModeV = store.decoderMode.coerceIn(0, DECODER_LABELS.size - 1)
         decoderMode = decoderModeV
         refreshMode = store.refreshMode.coerceIn(0, REFRESH_LABELS.size - 1)
