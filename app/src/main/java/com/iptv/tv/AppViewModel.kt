@@ -283,6 +283,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         com.iptv.tv.ui.ThemeState.index = store.theme.coerceIn(0, com.iptv.tv.ui.THEMES.size - 1)
+        com.iptv.tv.ui.ListSizeState.small = store.listSize == 0
         // Son izleme sekli hatirlansin: coklu ekran mi, tam ekran canli mi (hangi yoldan gecilirse gecilsin)
         viewModelScope.launch {
             snapshotFlow { screen }.collect { s ->
@@ -1825,6 +1826,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun cycleListSize() {
+        val small = !com.iptv.tv.ui.ListSizeState.small
+        com.iptv.tv.ui.ListSizeState.small = small
+        store.listSize = if (small) 0 else 1
+        toast("Liste boyutu (TV / tablet): " + if (small) "Küçük" else "Büyük")
+    }
+
     fun cycleTheme() {
         val n = (com.iptv.tv.ui.ThemeState.index + 1) % com.iptv.tv.ui.THEMES.size
         com.iptv.tv.ui.ThemeState.index = n
@@ -2035,6 +2043,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         decoderMode = decoderModeV
         refreshMode = store.refreshMode.coerceIn(0, REFRESH_LABELS.size - 1)
         com.iptv.tv.ui.ThemeState.index = store.theme.coerceIn(0, com.iptv.tv.ui.THEMES.size - 1)
+        com.iptv.tv.ui.ListSizeState.small = store.listSize == 0
         multiLayout = store.loadMultiLayout()
         multiFit = store.multiFit
         multiTiles.clear()

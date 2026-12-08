@@ -151,9 +151,10 @@ fun BrowseScreen(vm: AppViewModel, kind: String) {
             .focusable()
     ) {
         Column(Modifier.fillMaxSize().padding(24.dp)) {
-            Text(title, color = Accent, fontSize = 24.sp, modifier = Modifier.padding(bottom = 12.dp))
+            val compact = compactLists()
+            Text(title, color = Accent, fontSize = (if (compact) 20 else 24).sp, modifier = Modifier.padding(bottom = if (compact) 8.dp else 12.dp))
             Row(Modifier.weight(1f)) {
-                Column(Modifier.width(380.dp).fillMaxHeight()) {
+                Column(Modifier.width(if (compact) 280.dp else 380.dp).fillMaxHeight()) {
                     PanelHeader("KATEGORİLER")
                     TvList(
                         rows = groups.map { ListRow(it) },
@@ -195,7 +196,7 @@ fun BrowseScreen(vm: AppViewModel, kind: String) {
                         } else {
                         val rows = remember(items) { items.map { ListRow(it.name, logo = it.logo) } }
                         TvList(
-                            rows, if (col == 1) iSel else -1, Modifier.weight(1f), rowHeight = 64.dp,
+                            rows, if (col == 1) iSel else -1, Modifier.weight(1f), rowHeight = listRowH(64.dp),
                             emptyText = if (vm.episodesLoading) "Bölümler yükleniyor…" else "",
                             onClick = { i -> col = 1; iIdx = i; openAt(i) }
                         )

@@ -118,6 +118,11 @@ class Store(private val ctx: Context) {
         get() = prefs.getBoolean("hideDead", false)
         set(v) { prefs.edit().putBoolean("hideDead", v).apply() }
 
+    /** TV liste boyutu: 0 = kucuk, 1 = buyuk */
+    var listSize: Int
+        get() = prefs.getInt("listSize", 0)
+        set(v) { prefs.edit().putInt("listSize", v).apply() }
+
     /** Satir basina afis: 0 = otomatik */
     var posterCols: Int
         get() = prefs.getInt("posterCols", 0)

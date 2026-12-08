@@ -117,6 +117,7 @@ fun SettingsScreen(vm: AppViewModel) {
             OptionItem(ListRow("Film görünümü", sub = viewLabel("movie", vm.viewMode("movie")))) { vm.cycleView("movie") },
             OptionItem(ListRow("Dizi görünümü", sub = viewLabel("series", vm.viewMode("series")))) { vm.cycleView("series") },
             OptionItem(ListRow("Satır başına afiş", sub = posterColsLabel(vm.posterCols))) { vm.cyclePosterCols() },
+            OptionItem(ListRow("Liste boyutu (TV / tablet)", sub = if (ListSizeState.small) "Küçük" else "Büyük")) { vm.cycleListSize() },
             OptionItem(ListRow("Tema rengi", sub = ThemeState.current.name)) { vm.cycleTheme() }
         ) +
         section("Oynatma",

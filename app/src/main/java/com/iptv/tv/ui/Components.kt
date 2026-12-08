@@ -84,6 +84,33 @@ val THEMES = listOf(
     AppTheme("Kırmızı", Color(0xF41E0D0F), Color(0xFF331619), Color(0xFF552226), Color(0xFFFCA5A5), Color(0xFF140708))
 )
 
+/** Liste boyutu (Ayarlar > Gorunum): kucuk = daha cok satir sigar. TV ve tablette gecerli, telefonda hep normal. */
+object ListSizeState {
+    var small by mutableStateOf(true)
+}
+
+/** Kucuk listede satir carpani: TV 0.77 (44 -> 34dp), tablet 0.85 (44 -> 37dp, parmakla rahat dokunulsun). */
+@Composable
+fun listScale(): Float {
+    if (!ListSizeState.small) return 1f
+    return when (rememberDeviceType()) {
+        DeviceType.TV -> 0.77f
+        DeviceType.TABLET -> 0.85f
+        DeviceType.PHONE -> 1f
+    }
+}
+
+/** Kucuk liste acik mi (TV / tablet) */
+@Composable
+fun compactLists(): Boolean = listScale() < 1f
+
+/** Liste satiri yuksekligi. big: logolu satirlar icin buyuk taban. */
+@Composable
+fun listRowH(big: Dp = 44.dp): Dp = big * listScale()
+
+@Composable
+fun listText(base: Float = 16f): Float = if (compactLists()) base - 2f else base
+
 /** Secili tema (degisince tum ekranlar aninda yeniden cizilir). */
 object ThemeState {
     var index by mutableIntStateOf(0)
@@ -139,8 +166,8 @@ fun panelWidth(widthDp: Int): Dp {
     // Tablet / telefon yatay: %50 (ustteki dokunmatik dugmeler sigsin).
     val maxW = when {
         screen < 700 -> screen * 0.92f
-        tv -> screen * 0.40f
-        else -> screen * 0.50f
+        tv -> screen * (if (ListSizeState.small) 0.33f else 0.40f)
+        else -> screen * (if (ListSizeState.small) 0.40f else 0.50f)
     }
     return minOf(widthDp.toFloat(), maxW).toInt().dp
 }
@@ -351,9 +378,9 @@ fun TvList(
     rows: List<ListRow>,
     selected: Int,
     modifier: Modifier = Modifier,
-    rowHeight: Dp = 44.dp,
-    textSize: Float = 16f,
-    subSize: Float = 13f,
+    rowHeight: Dp = listRowH(),
+    textSize: Float = listText(16f),
+    subSize: Float = listText(13f) + if (compactLists()) 1f else 0f,
     emptyText: String = "",
     onClick: ((Int) -> Unit)? = null,
     onLongClick: ((Int) -> Unit)? = null
@@ -432,8 +459,8 @@ fun TvList(
 fun PanelHeader(text: String) {
     val device = rememberDeviceType()
     val size = when (device) {
-        DeviceType.TV -> 22f
-        DeviceType.TABLET -> 20f
+        DeviceType.TV -> if (ListSizeState.small) 17f else 22f
+        DeviceType.TABLET -> if (ListSizeState.small) 17f else 20f
         DeviceType.PHONE -> 18f
     }
     Text(
