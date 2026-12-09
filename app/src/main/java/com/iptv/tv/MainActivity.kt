@@ -1,6 +1,8 @@
 package com.iptv.tv
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -42,6 +44,29 @@ class MainActivity : ComponentActivity() {
         // Uygulama yeni acildi (arka plandan donus degil): ayara gore ilk favori / son kanal
         if (savedInstanceState == null) vm.onFreshLaunch()
         setContent { AppRoot(vm) }
+        if (savedInstanceState == null) handleRestoreIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleRestoreIntent(intent)
+    }
+
+    /**
+     * Yedek dosyası dışarıdan verildiyse (Tesla Player Box "dedplay'e yükle", ya da bir dosya yöneticisinde
+     * "dedplay ile aç") dosya seçiciye gerek kalmadan geri yükle. Dosya seçici bazı kutularda kumandayla /
+     * uzaktan dokunmayla kullanılamıyor.
+     */
+    private fun handleRestoreIntent(i: Intent?) {
+        if (i == null) return
+        if (i.action != "nl.dedplay.iptv.RESTORE_BACKUP" && i.action != Intent.ACTION_VIEW) return
+        val uri: Uri = i.data ?: return
+        val msg = vm.importBackupFromUri(uri)
+        vm.toast(msg)
+        if (msg.startsWith("Yedek yüklendi")) vm.openScreen(Screen.LIVE)
+        i.action = null
+        i.data = null
     }
 
     /**

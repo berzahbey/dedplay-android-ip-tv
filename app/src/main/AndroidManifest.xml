@@ -37,6 +37,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+            <!-- Yedeği dışarıdan geri yükle: Tesla Player Box (Dosyalar → "dedplay'e yükle") ya da
+                 bir dosya yöneticisinde iptv_backup.json dosyasını "dedplay ile aç" -->
+            <intent-filter>
+                <action android:name="nl.dedplay.iptv.RESTORE_BACKUP" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/json" />
+            </intent-filter>
         </activity>
 
         <provider
